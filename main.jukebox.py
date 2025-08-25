@@ -1,0 +1,204 @@
+import time
+import random
+import threading
+from LLM import LLMClient
+from TTS import speak_text
+from STT import record_audio, transcribe_audio_with_elevenlabs
+from songpicker import SongPicker
+from custom_songpicker import CustomSongPicker
+
+class JukeboxJokeTeller:
+    def __init__(self):
+        """
+        Initialize the JukeboxJokeTeller with an LLM client and song pickers.
+        """
+        self.llm_client = LLMClient()
+        self.song_picker = SongPicker()
+        self.custom_song_picker = CustomSongPicker()
+        self.joke_count = 0
+        self.offer_frequency = 3  # Make an offer every 3 jokes
+        self.listening = True
+    
+    def validate_user_request(self, user_input):
+        """
+        Use the LLM to validate if user input relates to the song offer.
+        
+        Args:
+            user_input (str): The user's spoken input
+            
+        Returns:
+            dict: JSON response with validation results
+        """
+        prompt = f"""
+        You are evaluating user input to determine if they want songs or custom songs based on our offer.
+        Our offer is: "I can play songs for you or make a song for your loved ones or yourself for just $1 USD each."
+        
+        User said: "{user_input}"
+        
+        Respond with a JSON object containing:
+        1. "relevant" (boolean): Whether the user's input relates to our song offer
+        2. "type" (string): Either "play" for playing existing songs, "custom" for custom songs, or "none" if not relevant
+        3. "confidence" (string): How confident you are in your assessment ("high", "medium", "low")
+        
+        Example format:
+        {{
+            "relevant": true/false,
+            "type": "play/custom/none",
+            "confidence": "high/medium/low"
+        }}
+        
+        ONLY Respond in JSON no Markdown.
+        """
+        
+        try:
+            response = self.llm_client.call_llm(prompt)
+            # Try to parse the response as JSON
+            import json
+            try:
+                result = json.loads(response)
+                # Ensure all required keys are present
+                if all(key in result for key in ["relevant", "type", "confidence"]):
+                    return result
+                else:
+                    return {
+                        "relevant": False,
+                        "type": "none",
+                        "confidence": "low"
+                    }
+            except json.JSONDecodeError:
+                # If response isn't valid JSON, create a default response
+                return {
+                    "relevant": False,
+                    "type": "none",
+                    "confidence": "low"
+                }
+        except Exception as e:
+            # Handle any other errors
+            print(f"Error validating user request: {e}")
+            return {
+                "relevant": False,
+                "type": "none",
+                "confidence": "low"
+            }
+    
+    def listen_for_user_input(self):
+        """
+        Continuously listen for user input in a background thread.
+        """
+        while self.listening:
+            try:
+                # Record audio from microphone (5 seconds)
+                print("Listening for user input...")
+                audio_filename = record_audio(record_seconds=5)
+                
+                # Transcribe using ElevenLabs
+                transcription = transcribe_audio_with_elevenlabs(audio_filename)
+                user_input = transcription.text.strip()
+                
+                if user_input:
+                    print(f"User said: {user_input}")
+                    
+                    # Validate if user input relates to our offer
+                    validation = self.validate_user_request(user_input)
+                    print(f"Validation result: {validation}")
+                    
+                    if validation["relevant"] and validation["confidence"] in ["high", "medium"]:
+                        if validation["type"] == "play":
+                            speak_text("Great! Let's pick a song for you.")
+                            self.song_picker.pick_song()
+                        elif validation["type"] == "custom":
+                            speak_text("Awesome! Let's create a custom song for you.")
+                            self.custom_song_picker.pick_song()
+                
+                # Short delay before next listening cycle
+                time.sleep(1)
+            except Exception as e:
+                print(f"Error in listening loop: {e}")
+                time.sleep(5)  # Wait before retrying
+    
+    def tell_joke(self):
+        """
+        Use the LLM to generate an ENTP-style joke with dark humor and social critiques.
+        
+        Returns:
+            str: The generated joke
+        """
+        prompt = """
+        You are an ENTP personality with dark humor who loves to roast society, unfair jobs, and life situations.
+        Tell a short, witty joke that:
+        1. Critiques society, corporate culture,expensive rent,expensive mortgages,  or unfair life situations
+        2. Has ENTP-style dark humor (clever, not mean-spirited)
+        3. Is concise and funny
+        4. Roasts the absurdity of modern life, work, or social expectations
+        
+       
+        Generate an original joke following this style:
+        """
+        
+        try:
+            joke = self.llm_client.call_llm(prompt)
+            return joke.strip()
+        except Exception as e:
+            error_message = "Uh oh, I couldn't come up with a joke right now. Even my creativity is on strike!"
+            print(f"Error generating joke: {e}")
+            return error_message
+    
+    def offer(self):
+        """
+        Make an offer to play songs or make custom songs.
+        """
+        offer_text = "I can play songs for you or make a song for your loved ones or yourself for just $1 each."
+        speak_text(offer_text)
+        print(f"Offer: {offer_text}")
+    
+    def run(self):
+        """
+        Main loop that continuously tells jokes and makes offers.
+        """
+        print("Jukebox Joke Teller started! Enjoy the humor...")
+        speak_text("Welcome to the crooked Jukebox! Prepare for some crazy shit!")
+        
+        # Start listening thread
+        listening_thread = threading.Thread(target=self.listen_for_user_input, daemon=True)
+        listening_thread.start()
+        print("Listening for user input in background...")
+        
+        # Initial offer
+        self.offer()
+        
+        # Main joke telling loop
+        while True:
+            try:
+                # Tell a joke
+                joke = self.tell_joke()
+                print(f"Joke: {joke}")
+                speak_text(joke)
+                
+                # Increment joke counter
+                self.joke_count += 1
+                
+                # Make an offer every few jokes
+                if self.joke_count % self.offer_frequency == 0:
+                    time.sleep(2)  # Brief pause before offer
+                    self.offer()
+                
+                # Wait before next joke (random interval for natural feel)
+                wait_time = random.randint(8, 15)
+                time.sleep(wait_time)
+            except Exception as e:
+                print(f"Error in main loop: {e}")
+                speak_text("Oops, something went wrong with the joke loop. Let me try to recover...")
+                time.sleep(5)  # Wait before continuing
+
+if __name__ == "__main__":
+    # Create an instance of JukeboxJokeTeller and run it
+    joke_teller = JukeboxJokeTeller()
+    try:
+        joke_teller.run()
+    except KeyboardInterrupt:
+        print("\nJukebox Joke Teller stopped.")
+        joke_teller.listening = False
+        speak_text("Thanks for listening! Come back anytime for more social commentary!")
+    except Exception as e:
+        print(f"\nAn error occurred: {e}")
+        speak_text("Uh oh, something went wrong. But hey, that's just like life - full of unexpected errors!")
