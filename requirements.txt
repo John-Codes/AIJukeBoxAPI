@@ -5,3 +5,4 @@ wave
 elevenlabs
 pymongo
 dnspython
+colorama

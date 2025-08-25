@@ -6,6 +6,16 @@ from TTS import speak_text
 from STT import record_audio, transcribe_audio_with_elevenlabs
 from songpicker import SongPicker
 from custom_songpicker import CustomSongPicker
+from colorama import init, Fore, Style
+init(autoreset=True)  # Initialize colorama
+
+# Define color constants
+LISTEN_COLOR = Fore.LIGHTBLUE_EX
+API_COLOR = Fore.YELLOW
+JOKE_COLOR = Fore.MAGENTA
+SONG_COLOR = Fore.GREEN
+CUSTOM_SONG_COLOR = Fore.CYAN
+RESET_COLOR = Style.RESET_ALL
 
 class JukeboxJokeTeller:
     def __init__(self):
@@ -51,6 +61,7 @@ class JukeboxJokeTeller:
         """
         
         try:
+            print(f"{API_COLOR}Calling LLM for user request validation...{RESET_COLOR}")
             response = self.llm_client.call_llm(prompt)
             # Try to parse the response as JSON
             import json
@@ -88,7 +99,7 @@ class JukeboxJokeTeller:
         while self.listening:
             try:
                 # Record audio from microphone (5 seconds)
-                print("Listening for user input...")
+                print(f"{LISTEN_COLOR}Listening for user input...{RESET_COLOR}")
                 audio_filename = record_audio(record_seconds=5)
                 
                 # Transcribe using ElevenLabs
@@ -96,18 +107,20 @@ class JukeboxJokeTeller:
                 user_input = transcription.text.strip()
                 
                 if user_input:
-                    print(f"User said: {user_input}")
+                    print(f"{LISTEN_COLOR}User said: {user_input}{RESET_COLOR}")
                     
                     # Validate if user input relates to our offer
                     validation = self.validate_user_request(user_input)
-                    print(f"Validation result: {validation}")
+                    print(f"{LISTEN_COLOR}Validation result: {validation}{RESET_COLOR}")
                     
                     if validation["relevant"] and validation["confidence"] in ["high", "medium"]:
                         if validation["type"] == "play":
                             speak_text("Great! Let's pick a song for you.")
+                            print(f"{SONG_COLOR}Going to song picker...{RESET_COLOR}")
                             self.song_picker.pick_song()
                         elif validation["type"] == "custom":
                             speak_text("Awesome! Let's create a custom song for you.")
+                            print(f"{CUSTOM_SONG_COLOR}Going to custom song picker...{RESET_COLOR}")
                             self.custom_song_picker.pick_song()
                 
                 # Short delay before next listening cycle
@@ -126,7 +139,7 @@ class JukeboxJokeTeller:
         prompt = """
         You are an ENTP personality with dark humor who loves to roast society, unfair jobs, and life situations.
         Tell a short, witty joke that:
-        1. Critiques society, corporate culture,expensive rent,expensive mortgages,  or unfair life situations
+        1. Critiques society, corporate culture, expensive rent, expensive mortgages, or unfair life situations
         2. Has ENTP-style dark humor (clever, not mean-spirited)
         3. Is concise and funny
         4. Roasts the absurdity of modern life, work, or social expectations
@@ -136,7 +149,9 @@ class JukeboxJokeTeller:
         """
         
         try:
+            print(f"{API_COLOR}Calling LLM for joke generation...{RESET_COLOR}")
             joke = self.llm_client.call_llm(prompt)
+            print(f"{JOKE_COLOR}Joke: {joke.strip()}{RESET_COLOR}")
             return joke.strip()
         except Exception as e:
             error_message = "Uh oh, I couldn't come up with a joke right now. Even my creativity is on strike!"
@@ -161,7 +176,7 @@ class JukeboxJokeTeller:
         # Start listening thread
         listening_thread = threading.Thread(target=self.listen_for_user_input, daemon=True)
         listening_thread.start()
-        print("Listening for user input in background...")
+        print(f"{LISTEN_COLOR}Listening for user input in background...{RESET_COLOR}")
         
         # Initial offer
         self.offer()
